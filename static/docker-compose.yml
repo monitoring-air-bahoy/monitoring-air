@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  weather-app:
+    build: .
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./microlocal_weather.db:/app/microlocal_weather.db
+      - ./rain_prediction_model.pkl:/app/rain_prediction_model.pkl
+      - weather_data:/app/data
+    environment:
+      - FLASK_ENV=production
+      - DATABASE_URL=sqlite:///microlocal_weather.db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/test"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  weather_data:

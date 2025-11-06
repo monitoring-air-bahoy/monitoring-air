@@ -1,0 +1,7 @@
+Flask>=2.3
+PyMySQL>=1.1
+pandas>=2.0
+numpy>=1.24
+joblib>=1.3
+scikit-learn>=1.3   # untuk Decision Tree fallback (boleh dihapus kalau tidak mau pakai DT)
+Jinja2>=3.1

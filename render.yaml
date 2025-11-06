@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: monitoring-air
+    env: python
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python app.py"
+    plan: free
+    envVars:
+      - key: MYSQL_HOST
+        value: 127.0.0.1
+      - key: MYSQL_PORT
+        value: 3306
+      - key: MYSQL_USER
+        value: root
+      - key: MYSQL_PASS
+        value: ""
+      - key: MYSQL_DB
+        value: monitoring_air

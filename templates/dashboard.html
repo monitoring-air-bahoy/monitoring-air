@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🌊 Monitoring Cuaca Mikrolokal</title>
+
+  <!-- Leaflet (map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --bg1:#667eea; --bg2:#764ba2;
+      --card:#ffffffee; --text:#2c3e50; --muted:#7f8c8d;
+      --shadow:0 10px 40px rgba(31,38,135,.35);
+      --shadow2:0 15px 50px rgba(31,38,135,.5);
+      --ok:#27ae60; --warn:#f39c12; --err:#e74c3c; --line:#ecf0f1;
+    }
+    body{
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans";
+      min-height:100vh; color:#333;
+      background:linear-gradient(135deg,var(--bg1),var(--bg2));
+    }
+    .container{max-width:1400px;margin:0 auto;padding:22px}
+    .header{
+      background:var(--card); border-radius:20px; padding:28px; margin-bottom:24px;
+      box-shadow:var(--shadow); backdrop-filter:blur(10px); text-align:center
+    }
+    .header h1{color:var(--text); font-size:2.4rem; font-weight:800}
+    .location{color:var(--muted); margin-top:8px}
+    .algorithm-info{
+      display:inline-block; margin-top:16px; padding:10px 20px; border-radius:999px; color:#fff;
+      background:linear-gradient(135deg,var(--bg1),var(--bg2)); font-weight:700; box-shadow:0 5px 15px rgba(0,0,0,.2)
+    }
+
+    .dashboard{display:grid; grid-template-columns:2fr 1fr; gap:22px}
+    .main{display:grid; gap:20px}
+    .side{display:grid; gap:20px}
+
+    .card{
+      background:var(--card); border-radius:18px; padding:22px;
+      box-shadow:var(--shadow); backdrop-filter:blur(10px); transition:.25s transform
+    }
+    .card:hover{ transform:translateY(-6px); box-shadow:var(--shadow2) }
+    .card h3{
+      color:var(--text); font-size:1.2rem; font-weight:800; margin-bottom:16px;
+      padding-bottom:12px; border-bottom:3px solid var(--line)
+    }
+
+    .sensor-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px}
+    .sensor-item{
+      background:linear-gradient(135deg,#f8f9fa,#edf2f7); border-radius:14px; padding:16px; text-align:center;
+      border-left:5px solid #3498db; transition:.2s transform
+    }
+    .sensor-item:hover{ transform:scale(1.03); border-left-color:#e74c3c }
+    .sensor-value{font-size:1.8rem; font-weight:800; color:var(--text)}
+    .sensor-label{color:var(--muted); margin-top:6px; font-weight:600}
+
+    .prediction{ background:linear-gradient(135deg,var(--bg1),var(--bg2)); color:#fff }
+    .prediction h3{ color:#fff; border-bottom-color:rgba(255,255,255,.25) }
+    .prediction-box{ text-align:center; padding:22px; background:rgba(255,255,255,.12); border-radius:14px }
+    .pred-prob{ font-size:3.2rem; font-weight:900; text-shadow:2px 3px 6px rgba(0,0,0,.25) }
+    .pred-text{ margin-top:8px; font-size:1.1rem; font-weight:600 }
+    .pred-conf{ opacity:.95; margin-top:6px }
+
+    .status{ display:grid; gap:12px }
+    .status-item{
+      display:flex; align-items:center; justify-content:space-between; padding:12px 14px;
+      background:#f8f9fa; border-radius:12px; border-left:6px solid #27ae60
+    }
+    .dot{width:14px; height:14px; border-radius:999px; display:inline-block; margin-right:10px}
+    .ok{background:#27ae60; box-shadow:0 0 8px #27ae60}
+    .warn{background:#f39c12; box-shadow:0 0 8px #f39c12}
+    .off{background:#e74c3c; box-shadow:0 0 8px #e74c3c}
+
+    .loc-card{ background:linear-gradient(135deg,#74b9ff,#0984e3); color:#fff }
+    .loc-card h3{ color:#fff; border-bottom-color:rgba(255,255,255,.25) }
+    .coords{ background:rgba(255,255,255,.14); padding:14px; border-radius:10px }
+
+    .map-card{ background:var(--card); border-radius:18px; padding:22px; box-shadow:var(--shadow); margin-top:18px }
+    #map,#map2{ width:100%; height:480px; border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.2); margin-top:6px }
+
+    .map-tools{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px }
+    .chip{
+      background:#f3f6fa; border-radius:999px; padding:8px 12px; font-weight:700; color:#374151;
+      box-shadow:0 4px 12px rgba(0,0,0,.08)
+    }
+    .badge{ background:#eef7ff; color:#1e40af }
+    .openmaps{
+      margin-left:auto; text-decoration:none; background:linear-gradient(135deg,#74b9ff,#0984e3);
+      color:#fff; padding:10px 14px; border-radius:999px; font-weight:800; box-shadow:0 8px 22px rgba(0,0,0,.2)
+    }
+
+    .controls{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px }
+    .btn{
+      display:flex; gap:8px; align-items:center; justify-content:center; text-decoration:none;
+      background:linear-gradient(135deg,var(--bg1),var(--bg2)); color:#fff; padding:12px 16px;
+      border-radius:999px; font-weight:800; box-shadow:0 8px 26px rgba(0,0,0,.25); transition:.2s transform
+    }
+    .btn:hover{ transform:translateY(-3px) }
+    .btn.green{ background:linear-gradient(135deg,#00b894,#009874) }
+    .btn.blue{  background:linear-gradient(135deg,#74b9ff,#0984e3) }
+    .btn.amber{ background:linear-gradient(135deg,#fdcb6e,#e17055) }
+
+    .timestamp{
+      margin-top:18px; text-align:center; color:var(--muted);
+      background:var(--card); padding:14px; border-radius:14px; box-shadow:var(--shadow)
+    }
+
+    .loading{ color:var(--muted); text-align:center; padding:28px }
+    .spinner{ width:40px; height:40px; border:4px solid #ecf0f1; border-top:4px solid #3498db;
+              border-radius:50%; margin:0 auto 16px; animation:spin 1s linear infinite }
+    @keyframes spin{ to{ transform:rotate(360deg) } }
+
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;font-size:.8rem;font-weight:800}
+    .pill.dummy{background:#fff1; color:#fff; border:1px solid #ffffff55}
+
+    @media (max-width:1024px){ .dashboard{ grid-template-columns:1fr } }
+    @media (max-width:768px){
+      .header h1{font-size:1.9rem}
+      .pred-prob{font-size:2.6rem}
+      #map,#map2{ height:420px }
+    }
+  </style>
+</head>
+<body>
+  {% set sd = sensor_data or {} %}
+  {% set pr = prediction or {} %}
+  {% set acc = ((predictor_info.accuracy or 0.0) * 100.0) %}
+
+  {# ================= Monitoring 2 (Dummy) ================= #}
+  {% set sd2 = {
+    'air_temperature': 30.2,
+    'humidity': 78.0,
+    'water_temperature': 27.5,
+    'salinity': 32.8,
+    'rainfall': 0.25,
+    'water_current': 0.042,
+    'wind_speed': 3.2,
+    'wind_gust': 5.8,
+    'latitude': (location.default_lat or -5.147) + 0.0123,
+    'longitude': (location.default_lon or 119.432) + 0.0123,
+    'hdop': 0.9,
+    'timestamp': '2025-09-06 12:00:00'
+  } %}
+
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <h1>🌊 Monitoring Cuaca Mikrolokal</h1>
+      <div class="location">📍 {{ location.city }}, {{ location.province }}</div>
+      <div class="algorithm-info">
+        🧠 {{ predictor_info.algorithm_type or 'Rules' }} &nbsp;•&nbsp; 📈 {{ '%.1f'|format(acc) }}%
+      </div>
+    </div>
+
+    <div class="dashboard">
+      <div class="main">
+        <!-- Data Sensor (Monitoring 1) -->
+        <div class="card">
+          <h3>📊 Data Sensor Real-time — Monitoring 1</h3>
+          {% if sensor_data %}
+          <div class="sensor-grid">
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('air_temperature',0)) }}</div><div class="sensor-label">Suhu Udara (°C)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('humidity',0)) }}</div><div class="sensor-label">Kelembaban (%)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('water_temperature',0)) }}</div><div class="sensor-label">Suhu Air (°C)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('salinity',0)) }}</div><div class="sensor-label">Salinitas (ppt)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.2f'|format(sd.get('rainfall',0)) }}</div><div class="sensor-label">Curah Hujan (mm)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ ('%.3f'|format(sd.get('water_current',0)))|replace('.', ',') }}</div><div class="sensor-label">Arus Perairan (m/s)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('wind_speed',0)) }}</div><div class="sensor-label">Angin (m/s)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd.get('wind_gust',0)) }}</div><div class="sensor-label">Wind Gust (m/s)</div></div>
+          </div>
+          {% else %}
+          <div class="loading">
+            <div class="spinner"></div>
+            <div>Menunggu data dari ESP32…</div>
+            <div style="margin-top:10px;font-size:.95em">
+              Pastikan ESP32 mengirim <code>application/json</code> ke endpoint: <strong>POST /api/sensor-data</strong>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Prediksi (Monitoring 1) -->
+        <div class="card prediction">
+          <h3>🌧️ Prediksi Hujan (60 menit ke depan) — Monitoring 1</h3>
+          <div class="prediction-box">
+            {% if prediction %}
+              <div class="pred-prob">{{ '%.0f'|format(((pr.get('probability') or 0)*100)) }}%</div>
+              <div class="pred-text">{{ pr.get('prediction_text','—') }}</div>
+              <div class="pred-conf">Tingkat Kepercayaan: {{ '%.0f'|format(((pr.get('confidence') or 0)*100)) }}%</div>
+            {% else %}
+              <span class="pill dummy">DUMMY OFF</span>
+              <div class="pred-prob">—</div>
+              <div class="pred-text">Menunggu data untuk prediksi…</div>
+              <div class="pred-conf">Model siap saat data pertama diterima</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- ==== MAP Monitoring 1 (dipindah ke sini) ==== -->
+        <div class="map-card">
+          <h3>🗺️ Peta Lokasi — Monitoring 1</h3>
+          <div id="map"></div>
+          <div class="map-tools">
+            {% set has_fix = sensor_data and sd.get('latitude') is not none and sd.get('longitude') is not none %}
+            {% set lat_for_link = (sd.get('latitude') if has_fix else location.default_lat) %}
+            {% set lon_for_link = (sd.get('longitude') if has_fix else location.default_lon) %}
+            <span class="chip">Lat: <b>{{ '%.6f'|format(lat_for_link) }}</b></span>
+            <span class="chip">Lon: <b>{{ '%.6f'|format(lon_for_link) }}</b></span>
+            {% if sd.get('hdop') is not none %}
+              <span class="chip badge">HDOP: <b>{{ '%.2f'|format(sd.get('hdop')) }}</b></span>
+            {% endif %}
+            <a class="openmaps" href="https://www.google.com/maps?q={{ lat_for_link }},{{ lon_for_link }}" target="_blank" rel="noopener">📍 Buka di Google Maps</a>
+          </div>
+        </div>
+
+        <!-- Data Sensor (Monitoring 2 - DUMMY) -->
+        <div class="card" style="border:2px dashed #9ca3af">
+          <h3>📊 Data Sensor — Monitoring 2 <span class="pill dummy">DUMMY</span></h3>
+          <div class="sensor-grid">
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['air_temperature']) }}</div><div class="sensor-label">Suhu Udara (°C)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['humidity']) }}</div><div class="sensor-label">Kelembaban (%)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['water_temperature']) }}</div><div class="sensor-label">Suhu Air (°C)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['salinity']) }}</div><div class="sensor-label">Salinitas (ppt)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.2f'|format(sd2['rainfall']) }}</div><div class="sensor-label">Curah Hujan (mm)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ ('%.3f'|format(sd2['water_current']))|replace('.', ',') }}</div><div class="sensor-label">Arus Perairan (m/s)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['wind_speed']) }}</div><div class="sensor-label">Angin (m/s)</div></div>
+            <div class="sensor-item"><div class="sensor-value">{{ '%.1f'|format(sd2['wind_gust']) }}</div><div class="sensor-label">Wind Gust (m/s)</div></div>
+          </div>
+        </div>
+
+        <!-- Timestamp Monitoring 2 (Dummy) -->
+        <div class="timestamp" id="ts-box-2" style="border:2px dashed #9ca3af">
+          📅 Last Update (Monitoring 2/Dummy): <span id="ts2">{{ sd2['timestamp'] }}</span>
+          <br><span id="age2" style="font-size:.95em;opacity:.85"></span>
+        </div>
+      </div>
+
+      <div class="side">
+        <!-- Lokasi & GPS (Monitoring 1) -->
+        <div class="card loc-card">
+          <h3>🗺️ Lokasi & GPS — Monitoring 1</h3>
+          <div class="coords">
+            {% if sensor_data and sd.get('latitude') is not none and sd.get('longitude') is not none %}
+              <div><strong>Koordinat GPS:</strong></div>
+              <div>Latitude: {{ '%.6f'|format(sd.get('latitude')) }}</div>
+              <div>Longitude: {{ '%.6f'|format(sd.get('longitude')) }}</div>
+              {% if sd.get('hdop') is not none %}
+                <div>HDOP: {{ '%.2f'|format(sd.get('hdop')) }}</div>
+              {% endif %}
+              <div style="margin-top:10px;color:#00e676;font-weight:800">✅ GPS Fix / Lokasi aktif</div>
+            {% else %}
+              <div><strong>Lokasi Default:</strong></div>
+              <div>{{ location.city }}, {{ location.province }}</div>
+              <div>{{ location.country }}</div>
+              <div style="margin-top:10px;color:#ffd166;font-weight:800">⚠️ Menggunakan lokasi default</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Lokasi & GPS (Monitoring 2 - Dummy) -->
+        <div class="card loc-card" style="background:linear-gradient(135deg,#52b788,#2d6a4f)">
+          <h3>🗺️ Lokasi & GPS — Monitoring 2 <span class="pill dummy">DUMMY</span></h3>
+          <div class="coords">
+            <div><strong>Koordinat (Dummy):</strong></div>
+            <div>Latitude: {{ '%.6f'|format(sd2['latitude']) }}</div>
+            <div>Longitude: {{ '%.6f'|format(sd2['longitude']) }}</div>
+            <div>HDOP: {{ '%.2f'|format(sd2['hdop']) }}</div>
+            <div style="margin-top:10px;color:#e0ffb3;font-weight:800">🟢 Simulasi lokasi</div>
+          </div>
+        </div>
+
+        <!-- Status Sistem -->
+        <div class="card">
+          <h3>⚙️ Status Sistem</h3>
+          <div class="status">
+            <div class="status-item" style="border-left-color:var(--ok)"><span><span class="dot ok"></span>Backend Flask</span><strong style="color:var(--ok)">ONLINE</strong></div>
+            <div class="status-item" style="border-left-color:var(--ok)"><span><span class="dot ok"></span>Database MySQL</span><strong style="color:var(--ok)">CONNECTED</strong></div>
+            <div class="status-item" style="border-left-color:var(--ok)"><span><span class="dot ok"></span>ML Model</span><strong style="color:var(--ok)">READY</strong></div>
+            <div class="status-item" style="border-left-color:{{ 'var(--ok)' if sensor_data else 'var(--err)' }};">
+              <span><span class="dot {{ 'ok' if sensor_data else 'off' }}"></span>Sensor Data 1</span>
+              <strong style="color: {{ '#27ae60' if sensor_data else '#e74c3c' }}">{{ 'RECEIVING' if sensor_data else 'WAITING' }}</strong>
+            </div>
+            <div class="status-item" style="border-left-color:var(--warn)"><span><span class="dot warn"></span>Sensor Data 2</span><strong style="color:var(--warn)">DUMMY</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAP Monitoring 2 (Dummy) -->
+    <div class="map-card" style="border:2px dashed #9ca3af">
+      <h3>🗺️ Peta Lokasi — Monitoring 2 <span class="pill dummy">DUMMY</span></h3>
+      <div id="map2"></div>
+      <div class="map-tools">
+        <span class="chip">Lat: <b>{{ '%.6f'|format(sd2['latitude']) }}</b></span>
+        <span class="chip">Lon: <b>{{ '%.6f'|format(sd2['longitude']) }}</b></span>
+        <span class="chip badge">HDOP: <b>{{ '%.2f'|format(sd2['hdop']) }}</b></span>
+        <a class="openmaps" href="https://www.google.com/maps?q={{ sd2['latitude'] }},{{ sd2['longitude'] }}" target="_blank" rel="noopener">📍 Buka di Google Maps</a>
+      </div>
+    </div>
+
+    <!-- Kontrol -->
+    <div class="controls" style="margin-top:18px">
+      <button class="btn green" onclick="location.reload()">🔄 Refresh Data</button>
+      <a class="btn blue"  href="/api/latest-data" target="_blank">📊 View JSON API</a>
+      <a class="btn blue"  href="/api/history" target="_blank">📈 Data History</a>
+      <a class="btn amber" href="/api/statistics" target="_blank">📋 System Stats</a>
+      <button class="btn amber" onclick="retrainModel(this)">🧠 Retrain Model</button>
+      <a class="btn"       href="/api/test" target="_blank">🔧 System Test</a>
+    </div>
+
+    <!-- Timestamp Monitoring 1 -->
+    <div class="timestamp" id="ts-box">
+      {% set ts_val = sd.get('timestamp') or sd.get('timestamp_iso') %}
+      {% if sensor_data and ts_val %}
+        📅 Last Update (Monitoring 1): <span id="ts">{{ ts_val }}</span>
+        <br><span id="age" style="font-size:.95em;opacity:.85"></span>
+      {% else %}
+        📅 Menunggu data pertama dari ESP32…
+        <br><span style="font-size:.95em;opacity:.85">Kirim data ke <code>POST /api/sensor-data</code> (alias: <code>/data</code>)</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    const lastTs = {{ ((sd.get('timestamp_iso') or sd.get('timestamp') or ''))|tojson }};
+    const lastTs2 = {{ sd2['timestamp']|tojson }}; // dummy
+    const AUTO_INTERVAL = 30000;
+    let timer;
+
+    function startAuto(){ timer=setInterval(()=>location.reload(),AUTO_INTERVAL) }
+    function stopAuto(){ if(timer){clearInterval(timer);timer=null} }
+
+    function humanAge(){
+      if(!lastTs) return;
+      const el=document.getElementById('age');
+      const base=new Date(lastTs.replace(' ','T'));
+      const now=new Date();
+      const diff=now-base;
+      const m=Math.floor(diff/60000);
+      const s=Math.floor((diff%60000)/1000);
+      el.textContent=(m>0)?`Data berusia ${m} menit ${s} detik`:`Data berusia ${s} detik`;
+    }
+
+    function humanAge2(){
+      if(!lastTs2) return;
+      const el=document.getElementById('age2');
+      const base=new Date(lastTs2.replace(' ','T'));
+      const now=new Date();
+      const diff=now-base;
+      const m=Math.floor(diff/60000);
+      const s=Math.floor((diff%60000)/1000);
+      el.textContent=(m>0)?`Data berusia ${m} menit ${s} detik`:`Data berusia ${s} detik`;
+    }
+
+    async function retrainModel(btn){
+      try{
+        const old=btn.innerHTML; btn.innerHTML='⏳ Retraining...'; btn.disabled=true;
+        const r=await fetch('/api/retrain-model',{method:'POST'}); const j=await r.json();
+        alert(j.success?`✅ Model siap!
+Akurasi: ${(j.model_info.accuracy*100).toFixed(1)}%`:`❌ Gagal retrain: ${j.error||''}`);
+        btn.innerHTML=old; btn.disabled=false;
+      }catch(e){ alert('❌ Error: '+e.message); }
+    }
+
+    document.addEventListener('DOMContentLoaded', ()=>{
+      startAuto();
+      if(lastTs){ humanAge(); setInterval(humanAge,1000); }
+      if(lastTs2){ humanAge2(); setInterval(humanAge2,1000); }
+
+      // Monitoring 1 map
+      const hasFix = {{ (sensor_data and sd.get('latitude') is not none and sd.get('longitude') is not none)|tojson }};
+      const lat  = {{ (sd.get('latitude')  if sensor_data and sd.get('latitude')  is not none else location.default_lat)|tojson }};
+      const lon  = {{ (sd.get('longitude') if sensor_data and sd.get('longitude') is not none else location.default_lon)|tojson }};
+      const hdop = {{ (sd.get('hdop') if sensor_data and sd.get('hdop') is not none else 0)|tojson }};
+
+      const map = L.map('map', {zoomControl:true, attributionControl:true}).setView([lat, lon], hasFix ? 16 : 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:20, attribution:'&copy; OpenStreetMap'}).addTo(map);
+
+      const marker = L.marker([lat, lon]).addTo(map);
+      marker.bindPopup(hasFix ? '📍 Lokasi sensor (GPS fix)' : '📍 Lokasi default').openPopup();
+
+      if (hasFix && hdop && Number(hdop) > 0) {
+        const radius = Math.min(200, Math.max(5, hdop * 12));
+        L.circle([lat, lon], {radius, color:'#2563eb', weight:1, fillColor:'#60a5fa', fillOpacity:0.2}).addTo(map);
+      }
+
+      // Monitoring 2 (Dummy) map
+      const lat2 = {{ sd2['latitude']|tojson }};
+      const lon2 = {{ sd2['longitude']|tojson }};
+      const hdop2 = {{ sd2['hdop']|tojson }};
+
+      const map2 = L.map('map2', {zoomControl:true, attributionControl:true}).setView([lat2, lon2], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:20, attribution:'&copy; OpenStreetMap'}).addTo(map2);
+
+      const marker2 = L.marker([lat2, lon2]).addTo(map2);
+      marker2.bindPopup('📍 Lokasi Monitoring 2 (Dummy)').openPopup();
+      if (hdop2 && Number(hdop2) > 0) {
+        const radius2 = Math.min(200, Math.max(5, hdop2 * 12));
+        L.circle([lat2, lon2], {radius: radius2, color:'#065f46', weight:1, fillColor:'#34d399', fillOpacity:0.2}).addTo(map2);
+      }
+    });
+
+    document.addEventListener('visibilitychange', ()=>{ document.hidden?stopAuto():startAuto() });
+    window.addEventListener('beforeunload', ()=>stopAuto());
+  </script>
+</body>
+</html>
